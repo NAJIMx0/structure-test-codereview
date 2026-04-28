@@ -1,0 +1,107 @@
+# ============================================================
+# webhook-service — Kubernetes Deployment + Service
+# Apply with: kubectl apply -f k8s/webhook-service.yaml
+# ============================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webhook-service
+  namespace: codereview
+  labels:
+    app: webhook-service
+    version: "1.0"
+spec:
+  replicas: 2          # Run 2 instances for availability
+
+  selector:
+    matchLabels:
+      app: webhook-service
+
+  template:
+    metadata:
+      labels:
+        app: webhook-service
+    spec:
+      containers:
+        - name: webhook-service
+          image: codereview/webhook-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+
+          # ---- Environment variables ----
+          env:
+            - name: MONGODB_URI
+              valueFrom:
+                secretKeyRef:
+                  name: codereview-secrets
+                  key: mongodb-uri
+
+            - name: REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: codereview-config
+                  key: redis-host
+
+            - name: CONSUL_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: codereview-config
+                  key: consul-host
+
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: codereview-secrets
+                  key: jwt-secret
+
+            - name: GITHUB_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: codereview-secrets
+                  key: github-webhook-secret
+
+          # ---- Health checks ----
+          # readinessProbe: K8s waits until this passes before sending traffic
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+
+          # livenessProbe: K8s restarts the container if this fails
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 3
+
+          # ---- Resource limits ----
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+
+---
+# Service — gives the deployment a stable DNS name inside the cluster
+# Other services reach webhook-service at: http://webhook-service:8080
+apiVersion: v1
+kind: Service
+metadata:
+  name: webhook-service
+  namespace: codereview
+spec:
+  selector:
+    app: webhook-service
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP    # Internal only — GitHub webhooks come via Ingress

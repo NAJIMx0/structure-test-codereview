@@ -1,0 +1,54 @@
+# analyzer-service — can be scaled horizontally
+# This is the Python FastAPI service
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analyzer-service
+  namespace: codereview
+spec:
+  replicas: 3    # Scale to 3 — handles concurrent analysis requests
+  selector:
+    matchLabels:
+      app: analyzer-service
+  template:
+    metadata:
+      labels:
+        app: analyzer-service
+    spec:
+      containers:
+        - name: analyzer-service
+          image: codereview/analyzer-service:latest
+          ports:
+            - containerPort: 5000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: analyzer-service
+  namespace: codereview
+spec:
+  selector:
+    app: analyzer-service
+  ports:
+    - port: 5000
+      targetPort: 5000
+  type: ClusterIP

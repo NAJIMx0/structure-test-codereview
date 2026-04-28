@@ -1,0 +1,128 @@
+git version: "3.9"
+
+# ============================================================
+# CodeReview AI — Local Development Stack
+# Usage: docker-compose up --build
+# ============================================================
+
+services:
+
+  # ----------------------------------------------------------
+  # Infrastructure
+  # ----------------------------------------------------------
+
+  mongodb:
+    image: mongo:7
+    container_name: codereview-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb-data:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: codereview
+    networks:
+      - codereview-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: codereview-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --save 60 1   # Persist to disk every 60s if at least 1 key changed
+    volumes:
+      - redis-data:/data
+    networks:
+      - codereview-net
+
+  consul:
+    image: consul:1.17
+    container_name: codereview-consul
+    ports:
+      - "8500:8500"     # UI: http://localhost:8500
+      - "8600:8600/udp" # DNS
+    command: agent -dev -client=0.0.0.0
+    networks:
+      - codereview-net
+
+  # ----------------------------------------------------------
+  # Application services
+  # ----------------------------------------------------------
+
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: codereview-auth
+    ports:
+      - "8081:8081"
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/codereview
+      CONSUL_HOST: consul
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-change-in-production-min-32-chars}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-your-project-id}
+      FIREBASE_CREDENTIALS_PATH: classpath:firebase-service-account.json
+    depends_on:
+      - mongodb
+      - consul
+    networks:
+      - codereview-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  webhook-service:
+    build:
+      context: ./webhook-service
+      dockerfile: Dockerfile
+    container_name: codereview-webhook
+    ports:
+      - "8080:8080"
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/codereview
+      REDIS_HOST: redis
+      CONSUL_HOST: consul
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-key-change-in-production-min-32-chars}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-dev-webhook-secret}
+    depends_on:
+      - mongodb
+      - redis
+      - consul
+      - auth-service
+    networks:
+      - codereview-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  analyzer-service:
+    build:
+      context: ./analyzer-service
+      dockerfile: Dockerfile
+    container_name: codereview-analyzer
+    ports:
+      - "5000:5000"
+    environment:
+      CONSUL_HOST: consul
+    networks:
+      - codereview-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+# ----------------------------------------------------------
+# Networks & Volumes
+# ----------------------------------------------------------
+
+networks:
+  codereview-net:
+    driver: bridge
+
+volumes:
+  mongodb-data:
+  redis-data:

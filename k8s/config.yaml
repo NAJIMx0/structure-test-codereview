@@ -1,0 +1,47 @@
+# ============================================================
+# codereview-config — Non-sensitive configuration
+# Apply: kubectl apply -f k8s/config.yaml
+# ============================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: codereview-config
+  namespace: codereview
+data:
+  redis-host: "redis"              # Internal K8s DNS name for Redis service
+  consul-host: "consul"            # Internal K8s DNS name for Consul service
+  analyzer-service-name: "analyzer-service"
+  auth-service-name: "auth-service"
+
+---
+# ============================================================
+# codereview-secrets — Sensitive values (base64 encoded)
+# NEVER commit real secrets to git.
+# 
+# To create base64 values:
+#   echo -n "your-value" | base64
+#
+# Apply: kubectl apply -f k8s/secrets.yaml
+# (keep this file out of git — add to .gitignore)
+# ============================================================
+apiVersion: v1
+kind: Secret
+metadata:
+  name: codereview-secrets
+  namespace: codereview
+type: Opaque
+data:
+  # Replace EACH value below with: echo -n "your-real-value" | base64
+  mongodb-uri: bW9uZ29kYjovL21vbmdvZGI6MjcwMTcvY29kZXJldmlldw==
+  jwt-secret: eW91ci12ZXJ5LWxvbmctc2VjcmV0LWtleS1hdC1sZWFzdC0zMi1jaGFyYWN0ZXJzLWxvbmc=
+  github-webhook-secret: eW91ci13ZWJob29rLXNlY3JldA==
+
+---
+# ============================================================
+# Namespace — isolate all CodeReview resources
+# Apply first: kubectl apply -f k8s/namespace.yaml
+# ============================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: codereview

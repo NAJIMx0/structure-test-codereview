@@ -1,0 +1,55 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: webhook-service
+
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/codereview}
+      database: codereview
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+      timeout: 3000ms       # How long to wait for a Redis response before giving up
+
+  cloud:
+    consul:
+      host: ${CONSUL_HOST:localhost}
+      port: 8500
+      discovery:
+        service-name: ${spring.application.name}
+        health-check-path: /actuator/health
+        health-check-interval: 10s
+        instance-id: ${spring.application.name}:${server.port}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:your-very-long-secret-key-at-least-32-characters-long}
+
+  github:
+    webhook-secret: ${GITHUB_WEBHOOK_SECRET:your-webhook-secret}  # Used to verify webhook signatures
+
+  services:
+    # These are Consul service names — NOT hardcoded URLs.
+    # RestClient will resolve these via Consul service discovery.
+    analyzer-service-name: analyzer-service
+    auth-service-name: auth-service
+
+  cache:
+    # How long to cache analysis results in Redis (in seconds)
+    analysis-ttl-seconds: 3600   # 1 hour
+
+logging:
+  level:
+    com.codereview: DEBUG
